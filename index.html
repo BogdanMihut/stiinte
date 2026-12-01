@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iodul (I) — Proiect la Chimie</title>
+    <style>
+        /* ==========================================================================
+           VARIABILE ȘI RESETARE (Fără dependențe externe, 100% compatibil Win 10/11)
+           ========================================================================== */
+        :root {
+            --bg-primary: #13111c;
+            --bg-secondary: #1e192b;
+            --card-bg: rgba(34, 28, 48, 0.72);
+            --card-bg-strong: rgba(46, 37, 66, 0.85);
+            --border-subtle: rgba(192, 132, 252, 0.18);
+            --border-accent: rgba(192, 132, 252, 0.42);
+            --accent-main: #a855f7;
+            --accent-light: #c084fc;
+            --accent-soft: #e9d5ff;
+            --text-main: #f8fafc;
+            --text-muted: #cbd5e1;
+            --text-dim: #94a3b8;
+            --font-sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'Consolas', 'Courier New', monospace;
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: var(--bg-primary);
+            color: var(--text-main);
+            font-family: var(--font-sans);
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+        }
+
+        /* ==========================================================================
+           FUNDAL VIZUAL (Gradient fin + textură discretă de laborator)
+           ========================================================================== */
+        .stage-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            background: 
+                radial-gradient(circle at 14% 18%, rgba(168, 85, 247, 0.16) 0%, transparent 45%),
+                radial-gradient(circle at 86% 82%, rgba(126, 34, 206, 0.18) 0%, transparent 50%),
+                linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
+        }
+
+        .stage-grid {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            background-size: 48px 48px;
+            background-image: 
+                linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+            pointer-events: none;
+        }
+
+        /* ==========================================================================
+           SISTEM DE SLIDE-URI ȘI TRANZIȚII VARIATE (60fps Hardware Accelerated)
+           ========================================================================== */
+        .deck {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            perspective: 1400px;
+        }
+
+        .slide {
+            position: absolute;
+            inset: 0;
+            padding: clamp(1.25rem, 3vw, 3rem) clamp(1.5rem, 4.5vw, 5rem);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            will-change: transform, opacity, clip-path;
+            transition: 
+                opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+                clip-path 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+                visibility 0.65s;
+        }
+
+        .slide.active {
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
+            transform: translate3d(0, 0, 0) scale(1) rotateY(0deg);
+            clip-path: inset(0% 0% 0% 0%);
+            z-index: 5;
+        }
+
+        /* Tipuri variate de tranziții între slide-uri */
+        /* 1. Sublimare (dissolve + ușor zoom) */
+        .slide[data-fx="sublimate"].past {
+            opacity: 0;
+            transform: translate3d(0, -18px, 0) scale(1.04);
+        }
+        .slide[data-fx="sublimate"].future {
+            opacity: 0;
+            transform: translate3d(0, 22px, 0) scale(0.95);
+        }
+
+        /* 2. Alunecare lină cu perspectivă 3D subtilă */
+        .slide[data-fx="glide3d"].past {
+            opacity: 0;
+            transform: translate3d(-6%, 0, -60px) rotateY(7deg);
+        }
+        .slide[data-fx="glide3d"].future {
+            opacity: 0;
+            transform: translate3d(6%, 0, -60px) rotateY(-7deg);
+        }
+
+        /* 3. Dezvăluire tip cortină / cristale (clip-path) */
+        .slide[data-fx="iris"].past {
+            opacity: 0;
+            transform: scale(0.97);
+            clip-path: inset(0% 12% 0% 12%);
+        }
+        .slide[data-fx="iris"].future {
+            opacity: 0;
+            transform: scale(1.02);
+            clip-path: inset(8% 0% 8% 0%);
+        }
+
+        /* Apariție treptată (staggered reveal) pentru elementele din slide */
+        .slide .reveal {
+            opacity: 0;
+            transform: translate3d(0, 18px, 0);
+            transition: 
+                opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .slide.active .reveal {
+            opacity: 1;
+            transform: translate3d(0, 0, 0);
+        }
+
+        .slide.active .d-1 { transition-delay: 0.08s; }
+        .slide.active .d-2 { transition-delay: 0.16s; }
+        .slide.active .d-3 { transition-delay: 0.24s; }
+        .slide.active .d-4 { transition-delay: 0.32s; }
+        .slide.active .d-5 { transition-delay: 0.40s; }
+        .slide.active .d-6 { transition-delay: 0.48s; }
+
+        /* ==========================================================================
+           COMPONENTE DE LAYOUT ȘI TIPOGRAFIE RESPONSIVE (1366x768 -> 4K)
+           ========================================================================== */
+        .container {
+            width: 100%;
+            max-width: 1240px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: clamp(1rem, 2.2vh, 1.75rem);
+        }
+
+        .slide-header {
+            display: flex;
+            align-items: center;
+            gap: 0.9rem;
+            border-bottom: 1px solid var(--border-subtle);
+            padding-bottom: clamp(0.6rem, 1.4vh, 1rem);
+        }
+
+        .slide-num {
+            font-family: var(--font-mono);
+            font-size: clamp(0.85rem, 1.2vw, 1rem);
+            font-weight: 700;
+            color: var(--accent-light);
+            background: rgba(168, 85, 247, 0.16);
+            border: 1px solid var(--border-accent);
+            padding: 0.28rem 0.65rem;
+            border-radius: 8px;
+            letter-spacing: 0.05em;
+        }
+
+        .slide-title {
+            font-size: clamp(1.45rem, 2.6vw, 2.35rem);
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: var(--text-main);
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-subtle);
+            border-radius: 18px;
+            padding: clamp(1rem, 2vw, 1.65rem);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+            backdrop-filter: blur(10px);
+        }
+
+        .card-accent {
+            background: linear-gradient(145deg, rgba(68, 43, 107, 0.65), rgba(30, 25, 43, 0.85));
+            border: 1px solid var(--border-accent);
+        }
+
+        .card-label {
+            font-family: var(--font-mono);
+            font-size: clamp(0.72rem, 0.95vw, 0.82rem);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--accent-light);
+            margin-bottom: 0.45rem;
+            display: block;
+        }
+
+        .card h3 {
+            font-size: clamp(1.05rem, 1.45vw, 1.3rem);
+            font-weight: 600;
+            color: var(--text-main);
+            margin-bottom: 0.5rem;
+        }
+
+        .card p, .card li {
+            font-size: clamp(0.88rem, 1.15vw, 1.05rem);
+            line-height: 1.52;
+            color: var(--text-muted);
+        }
+
+        strong {
+            color: var(--text-main);
+            font-weight: 600;
+        }
+
+        .mono {
+            font-family: var(--font-mono);
+        }
+
+        .highlight-text {
+            color: var(--accent-light);
+            font-weight: 600;
+        }
+
+        /* ==========================================================================
+           SLIDE 0: COPERTĂ
+           ========================================================================== */
+        .cover-layout {
+            display: grid;
+            grid-template-columns: 1.25fr 0.85fr;
+            gap: clamp(1.5rem, 4vw, 4rem);
+            align-items: center;
+        }
+
+        .cover-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-family: var(--font-mono);
+            font-size: clamp(0.8rem, 1.05vw, 0.92rem);
+            color: var(--accent-soft);
+            background: rgba(168, 85, 247, 0.14);
+            border: 1px solid var(--border-accent);
+            padding: 0.38rem 0.9rem;
+            border-radius: 999px;
+            margin-bottom: 1.1rem;
+        }
+
+        .cover-badge::before {
+            content: "";
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-light);
+            box-shadow: 0 0 10px var(--accent-main);
+        }
+
+        .cover-title {
+            font-size: clamp(3rem, 6.2vw, 5.4rem);
+            font-weight: 800;
+            line-height: 1.04;
+            letter-spacing: -0.03em;
+            margin-bottom: 0.75rem;
+        }
+
+        .cover-title span {
+            background: linear-gradient(120deg, #ffffff 15%, var(--accent-light) 85%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .cover-subtitle {
+            font-size: clamp(1.15rem, 1.8vw, 1.55rem);
+            color: var(--text-muted);
+            font-weight: 400;
+            margin-bottom: 1.5rem;
+        }
+
+        .cover-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+
+        .meta-pill {
+            font-family: var(--font-mono);
+            font-size: clamp(0.8rem, 1vw, 0.92rem);
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-subtle);
+            padding: 0.45rem 0.9rem;
+            border-radius: 10px;
+            color: var(--text-muted);
+        }
+
+        /* Caseta Tabelul Periodic */
+        .pt-tile-wrapper {
+            display: flex;
+            justify-content: center;
+        }
+
+        .pt-tile {
+            width: clamp(220px, 21vw, 290px);
+            aspect-ratio: 1 / 1.12;
+            border-radius: 24px;
+            background: linear-gradient(155deg, rgba(62, 39, 99, 0.9), rgba(24, 19, 36, 0.95));
+            border: 2px solid var(--border-accent);
+            box-shadow: 
+                0 24px 60px rgba(0, 0, 0, 0.55),
+                0 0 45px rgba(168, 85, 247, 0.18);
+            padding: clamp(1.1rem, 2vw, 1.6rem);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            animation: tileFloat 6s ease-in-out infinite;
+        }
+
+        @keyframes tileFloat {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+
+        .pt-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            font-family: var(--font-mono);
+        }
+
+        .pt-z {
+            font-size: clamp(1.7rem, 2.6vw, 2.35rem);
+            font-weight: 700;
+            line-height: 1;
+            color: var(--text-main);
+        }
+
+        .pt-shells {
+            text-align: right;
+            font-size: clamp(0.68rem, 0.85vw, 0.78rem);
+            line-height: 1.25;
+            color: var(--accent-soft);
+            background: rgba(19, 17, 28, 0.55);
+            padding: 0.3rem 0.45rem;
+            border-radius: 8px;
+            border: 1px solid rgba(192, 132, 252, 0.2);
+        }
+
+        .pt-center {
+            text-align: center;
+            margin: auto 0;
+        }
+
+        .pt-symbol {
+            font-size: clamp(4.2rem, 7vw, 6.2rem);
+            font-weight: 800;
+            line-height: 0.95;
+            color: var(--text-main);
+            text-shadow: 0 4px 24px rgba(168, 85, 247, 0.45);
+        }
+
+        .pt-name {
+            font-size: clamp(1.15rem, 1.6vw, 1.45rem);
+            font-weight: 600;
+            margin-top: 0.35rem;
+            color: var(--accent-soft);
+        }
+
+        .pt-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            padding-top: 0.6rem;
+            font-family: var(--font-mono);
+            font-size: clamp(0.75rem, 0.95vw, 0.88rem);
+            color: var(--text-muted);
+        }
+
+        /* ==========================================================================
+           GRILE INTERNE PENTRU SLIDE-URI
+           ========================================================================== */
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: clamp(0.9rem, 1.8vw, 1.4rem);
+        }
+
+        .grid-12 {
+            display: grid;
+            grid-template-columns: 1.15fr 0.85fr;
+            gap: clamp(1rem, 2vw, 1.6rem);
+            align-items: stretch;
+        }
+
+        .grid-4 {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: clamp(0.85rem, 1.5vw, 1.25rem);
+        }
+
+        .clean-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: clamp(0.55rem, 1.1vh, 0.85rem);
+        }
+
+        .clean-list li {
+            position: relative;
+            padding-left: 1.25rem;
+        }
+
+        .clean-list li::before {
+            content: "▪";
+            position: absolute;
+            left: 0;
+            top: 0;
+            color: var(--accent-light);
+            font-size: 1.05em;
+        }
+
+        /* Valențe badges */
+        .valence-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            margin: 0.5rem 0 0.75rem;
+        }
+
+        .val-chip {
+            font-family: var(--font-mono);
+            font-weight: 700;
+            font-size: clamp(0.82rem, 1vw, 0.95rem);
+            padding: 0.25rem 0.6rem;
+            border-radius: 7px;
+            background: rgba(168, 85, 247, 0.22);
+            border: 1px solid var(--border-accent);
+            color: var(--text-main);
+        }
+
+        .val-chip.primary {
+            background: var(--accent-main);
+            color: #ffffff;
+        }
+
+        /* Slide 3: Structura atomică */
+        .atom-grid {
+            display: grid;
+            grid-template-columns: 1.05fr 0.95fr;
+            gap: clamp(1rem, 2.2vw, 1.8rem);
+            align-items: center;
+        }
+
+        .stat-pair {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.85rem;
+        }
+
+        .stat-box {
+            background: rgba(255, 255, 255, 0.035);
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            padding: 0.85rem 1rem;
+        }
+
+        .stat-val {
+            font-family: var(--font-mono);
+            font-size: clamp(1.4rem, 2.1vw, 1.9rem);
+            font-weight: 700;
+            color: var(--text-main);
+            margin-top: 0.15rem;
+        }
+
+        .shells-strip {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 0.5rem;
+            margin-top: 0.65rem;
+        }
+
+        .shell-cell {
+            background: rgba(19, 17, 28, 0.65);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 0.45rem 0.25rem;
+            text-align: center;
+            font-family: var(--font-mono);
+        }
+
+        .shell-cell.valence {
+            background: rgba(168, 85, 247, 0.24);
+            border-color: var(--accent-light);
+        }
+
+        .shell-cell span {
+            display: block;
+            font-size: 0.72rem;
+            color: var(--text-dim);
+        }
+
+        .shell-cell strong {
+            font-size: clamp(0.88rem, 1.1vw, 1.05rem);
+            color: var(--text-main);
+        }
+
+        .svg-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .atom-svg {
+            width: 100%;
+            max-width: min(330px, 38vh);
+            height: auto;
+        }
+
+        @keyframes orbitCw {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        @keyframes orbitCcw {
+            from { transform: rotate(360deg); }
+            to { transform: rotate(0deg); }
+        }
+
+        .spin-cw { animation: orbitCw 34s linear infinite; transform-origin: 180px 180px; }
+        .spin-ccw { animation: orbitCcw 46s linear infinite; transform-origin: 180px 180px; }
+        .spin-outer { animation: orbitCw 58s linear infinite; transform-origin: 180px 180px; }
+
+        /* Slide 5: Tabel / Carduri compuși */
+        .compounds-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: clamp(0.8rem, 1.4vw, 1.15rem);
+        }
+
+        .comp-card {
+            grid-column: span 2;
+        }
+
+        .comp-card.wide {
+            grid-column: span 3;
+        }
+
+        .formula-tag {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-weight: 700;
+            font-size: clamp(0.88rem, 1.1vw, 1.02rem);
+            color: #ffffff;
+            background: rgba(168, 85, 247, 0.28);
+            border: 1px solid var(--border-accent);
+            padding: 0.2rem 0.6rem;
+            border-radius: 8px;
+            margin-bottom: 0.55rem;
+        }
+
+        /* Slide 6: Sublimare animație SVG */
+        @keyframes vaporFloat {
+            0% { transform: translateY(14px) scale(0.85); opacity: 0; }
+            45% { opacity: 0.85; }
+            100% { transform: translateY(-58px) scale(1.35); opacity: 0; }
+        }
+        .vapor-cloud {
+            animation: vaporFloat 3.4s ease-in-out infinite;
+        }
+
+        /* Slide 8: Bibliografie cu linkuri active */
+        .bib-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: clamp(0.65rem, 1.2vh, 0.95rem);
+        }
+
+        .bib-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.9rem;
+            padding: clamp(0.75rem, 1.3vh, 1rem) 1.15rem;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            transition: border-color 0.25s ease, background 0.25s ease;
+        }
+
+        .bib-item:hover {
+            background: rgba(168, 85, 247, 0.08);
+            border-color: var(--border-accent);
+        }
+
+        .bib-index {
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--accent-light);
+            background: rgba(168, 85, 247, 0.16);
+            padding: 0.25rem 0.55rem;
+            border-radius: 7px;
+            flex-shrink: 0;
+            margin-top: 0.1rem;
+        }
+
+        .bib-content {
+            display: flex;
+            flex-direction: column;
+            gap: 0.2rem;
+            min-width: 0;
+        }
+
+        .bib-title {
+            font-size: clamp(0.92rem, 1.15vw, 1.05rem);
+            font-weight: 600;
+            color: var(--text-main);
+        }
+
+        .bib-link {
+            font-family: var(--font-mono);
+            font-size: clamp(0.76rem, 0.95vw, 0.88rem);
+            color: var(--accent-light);
+            text-decoration: none;
+            word-break: break-all;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+
+        .bib-link:hover {
+            color: #ffffff;
+            text-decoration: underline;
+        }
+
+        /* ==========================================================================
+           CONTROALE MINIMALISTE ÎN COLȚUL DIN DREAPTA JOS
+           ========================================================================== */
+        .corner-controls {
+            position: fixed;
+            right: 1.25rem;
+            bottom: 1.1rem;
+            z-index: 20;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.35rem 0.55rem;
+            border-radius: 12px;
+            background: rgba(24, 20, 36, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(8px);
+            opacity: 0.28;
+            transition: opacity 0.3s ease, background 0.3s ease, border-color 0.3s ease;
+        }
+
+        .corner-controls:hover,
+        .corner-controls:focus-within {
+            opacity: 0.96;
+            background: rgba(34, 28, 48, 0.9);
+            border-color: var(--border-accent);
+        }
+
+        .ctrl-btn {
+            appearance: none;
+            background: transparent;
+            border: none;
+            color: var(--text-main);
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.2s ease, color 0.2s ease;
+        }
+
+        .ctrl-btn:hover:not(:disabled) {
+            background: rgba(168, 85, 247, 0.25);
+            color: #ffffff;
+        }
+
+        .ctrl-btn:disabled {
+            opacity: 0.3;
+            cursor: default;
+        }
+
+        .ctrl-counter {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            padding: 0 0.4rem;
+            min-width: 3.4rem;
+            text-align: center;
+        }
+
+        .ctrl-sep {
+            width: 1px;
+            height: 16px;
+            background: rgba(255, 255, 255, 0.12);
+            margin: 0 0.15rem;
+        }
+
+        /* ==========================================================================
+           ADAPTARE PENTRU ECRANE MAI ÎNGUSTE
+           ========================================================================== */
+        @media (max-width: 900px) {
+            .cover-layout, .grid-12, .atom-grid {
+                grid-template-columns: 1fr;
+            }
+            .grid-4 {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .compounds-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+            .comp-card, .comp-card.wide {
+                grid-column: span 1;
+            }
+            .pt-tile {
+                width: 185px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="stage-backdrop"></div>
+    <div class="stage-grid"></div>
+
+    <main class="deck" id="deck">
+
+        <!-- =================================================================
+             SLIDE 0: TITLU
+             ================================================================= -->
+        <section class="slide active" data-fx="sublimate">
+            <div class="container">
+                <div class="cover-layout">
+                    <div>
+                        <div class="cover-badge reveal d-1">Grupa a 17-a (VII A) • Halogeni</div>
+                        <h1 class="cover-title reveal d-2"><span>IODUL</span></h1>
+                        <p class="cover-subtitle reveal d-3">Proiect la Chimie</p>
+                        <div class="cover-meta reveal d-4">
+                            <span class="meta-pill">Simbol: <strong>I</strong></span>
+                            <span class="meta-pill">Număr atomic: <strong>Z = 53</strong></span>
+                            <span class="meta-pill">Perioada a 5-a</span>
+                        </div>
+                    </div>
+
+                    <div class="pt-tile-wrapper reveal d-3">
+                        <div class="pt-tile">
+                            <div class="pt-top">
+                                <span class="pt-z">53</span>
+                                <div class="pt-shells">
+                                    <div>2</div>
+                                    <div>8</div>
+                                    <div>18</div>
+                                    <div>18</div>
+                                    <div><strong>7</strong></div>
+                                </div>
+                            </div>
+                            <div class="pt-center">
+                                <div class="pt-symbol">I</div>
+                                <div class="pt-name">Iod</div>
+                            </div>
+                            <div class="pt-bottom">
+                                <span>Nemetal</span>
+                                <span>126,904 u</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             SLIDE 1: 1. INTRODUCERE (SCURT ISTORIC)
+             ================================================================= -->
+        <section class="slide future" data-fx="glide3d">
+            <div class="container">
+                <header class="slide-header reveal d-1">
+                    <span class="slide-num">01</span>
+                    <h2 class="slide-title">Introducere — Scurt istoric</h2>
+                </header>
+
+                <div class="grid-12">
+                    <div class="card reveal d-2">
+                        <span class="card-label">Descoperirea • 1811</span>
+                        <h3>Bernard Courtois și cenușa algelor marine</h3>
+                        <ul class="clean-list">
+                            <li>
+                                Iodul a fost descoperit în anul <strong>1811</strong> de chimistul francez <strong>Bernard Courtois</strong>, în timpul războaielor napoleoniene.
+                            </li>
+                            <li>
+                                Acesta extrăgea compuși de sodiu și potasiu necesari fabricării salpetrului (pentru praful de pușcă) din <strong>cenușa algelor marine</strong>.
+                            </li>
+                            <li>
+                                Adăugând din greșeală un exces de <strong>acid sulfuric concentrat</strong> peste soluția obținută, a observat ridicarea unui nor dens de <span class="highlight-text">vapori violet intens</span>, care cristalizau pe obiectele reci sub formă de lamele întunecate cu luciu metalic.
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div style="display: flex; flex-direction: column; gap: 1.1rem;">
+                        <div class="card card-accent reveal d-3" style="flex: 1;">
+                            <span class="card-label">Etimologie • 1813</span>
+                            <h3>Joseph Louis Gay-Lussac</h3>
+                            <p>
+                                În <strong>1813</strong>, chimistul <strong>Joseph Louis Gay-Lussac</strong> a confirmat că substanța este un element chimic nou, înrudit cu clorul, și l-a denumit <em>„iode”</em>, provenit din cuvântul grecesc <strong>„iodes”</strong> (<em>ἰοειδής</em>), care înseamnă <span class="highlight-text">„violet”</span>.
+                            </p>
+                        </div>
+
+                        <div class="card reveal d-4">
+                            <span class="card-label">Reacția de laborator</span>
+                            <p class="mono" style="color: var(--accent-soft); font-size: 0.95rem;">
+                                2 NaI + 2 H₂SO₄ + MnO₂ → I₂↑ + Na₂SO₄ + MnSO₄ + 2 H₂O
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             SLIDE 2: 2. CARACTERISTICI GENERALE
+             ================================================================= -->
+        <section class="slide future" data-fx="iris">
+            <div class="container">
+                <header class="slide-header reveal d-1">
+                    <span class="slide-num">02</span>
+                    <h2 class="slide-title">Caracteristici generale</h2>
+                </header>
+
+                <div class="grid-2">
+                    <div class="card reveal d-2">
+                        <span class="card-label">Poziția în Tabelul Periodic</span>
+                        <h3>Perioada a 5-a • Grupa a 17-a (VII A)</h3>
+                        <p>
+                            Iodul face parte din familia <strong>halogenilor</strong> (alături de fluor, clor, brom și astatin) și este situat în <strong>blocul p</strong> al sistemului periodic.
+                        </p>
+                    </div>
+
+                    <div class="card reveal d-3">
+                        <span class="card-label">Caracter chimic</span>
+                        <h3>Nemetal</h3>
+                        <p>
+                            Este un <strong>nemetal</strong> tipic cu caracter electronegativ (<span class="mono">2,66</span> pe scara Pauling). Dintre halogenii uzuali (F, Cl, Br, I), iodul are <strong>reactivitatea cea mai scăzută</strong> și raza atomică cea mai mare.
+                        </p>
+                    </div>
+
+                    <div class="card reveal d-4">
+                        <span class="card-label">Masa atomică relativă</span>
+                        <h3 class="mono" style="font-size: clamp(1.35rem, 2vw, 1.8rem); color: var(--accent-light);">
+                            Aᵣ = 126,904 u <span style="font-size: 0.9rem; color: var(--text-dim); font-weight: 400;">(≈ 127)</span>
+                        </h3>
+                        <p>
+                            Are cel mai mare număr de masă dintre halogenii stabili întâlniți în natură.
+                        </p>
+                    </div>
+
+                    <div class="card card-accent reveal d-5">
+                        <span class="card-label">Valența</span>
+                        <div class="valence-row">
+                            <span class="val-chip primary">-1</span>
+                            <span class="val-chip">+1</span>
+                            <span class="val-chip">+3</span>
+                            <span class="val-chip">+5</span>
+                            <span class="val-chip">+7</span>
+                        </div>
+                        <p>
+                            <strong>Numărul de oxidare -1 (valența I) este cel mai frecvent (în acidul iodhidric și ioduri), dar manifestă și numere de oxidare pozitive (+1, +3, +5, +7) — corespunzătoare valențelor I, III, V și VII — în compuși cu oxigenul sau cu alți halogeni mai electronegativi.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             SLIDE 3: 3. STRUCTURA ATOMICĂ
+             ================================================================= -->
+        <section class="slide future" data-fx="glide3d">
+            <div class="container">
+                <header class="slide-header reveal d-1">
+                    <span class="slide-num">03</span>
+                    <h2 class="slide-title">Structura atomică</h2>
+                </header>
+
+                <div class="atom-grid">
+                    <div style="display: flex; flex-direction: column; gap: 0.95rem;">
+                        <div class="stat-pair reveal d-2">
+                            <div class="stat-box">
+                                <span class="card-label">Număr atomic (Z)</span>
+                                <div class="stat-val">53</div>
+                            </div>
+                            <div class="stat-box">
+                                <span class="card-label">Număr de masă (A)</span>
+                                <div class="stat-val">127 <span style="font-size: 0.85rem; color: var(--text-dim); font-weight: 400;">(¹²⁷I)</span></div>
+                            </div>
+                        </div>
+
+                        <div class="card reveal d-3">
+                            <span class="card-label">Particule subatomice</span>
+                            <ul class="clean-list">
+                                <li><strong>53 protoni (p⁺)</strong> în nucleu (determină sarcina nucleară +53).</li>
+                                <li><strong>74 neutroni (n⁰)</strong> în nucleu (<span class="mono">A - Z = 127 - 53 = 74</span>).</li>
+                                <li><strong>53 electroni (e⁻)</strong> în învelișul electronic, dintre care <strong>7 electroni de valență</strong> pe ultimul strat.</li>
+                            </ul>
+                        </div>
+
+                        <div class="card reveal d-4">
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                                <span class="card-label" style="margin: 0;">Distribuția pe 5 straturi</span>
+                                <span class="mono" style="font-size: 0.88rem; color: var(--accent-light); font-weight: 700;">[Kr] 4d¹⁰ 5s² 5p⁵</span>
+                            </div>
+                            <div class="shells-strip">
+                                <div class="shell-cell"><span>K (n=1)</span><strong>2</strong></div>
+                                <div class="shell-cell"><span>L (n=2)</span><strong>8</strong></div>
+                                <div class="shell-cell"><span>M (n=3)</span><strong>18</strong></div>
+                                <div class="shell-cell"><span>N (n=4)</span><strong>18</strong></div>
+                                <div class="shell-cell valence"><span>O (n=5)</span><strong>7</strong></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Ilustrație SVG curată cu cele 5 straturi electronice -->
+                    <div class="card svg-box reveal d-3">
+                        <svg viewBox="0 0 360 360" class="atom-svg" aria-label="Structura atomică a iodului">
+                            <defs>
+                                <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+                                    <stop offset="0%" stop-color="#c084fc" stop-opacity="0.75"/>
+                                    <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+                                </radialGradient>
+                            </defs>
+
+                            <circle cx="180" cy="180" r="48" fill="url(#coreGlow)"/>
+
+                            <!-- Cele 5 straturi electronice: K, L, M, N, O -->
+                            <circle cx="180" cy="180" r="46" fill="none" stroke="rgba(226, 232, 240, 0.25)" stroke-width="1.2"/>
+                            <circle cx="180" cy="180" r="74" fill="none" stroke="rgba(226, 232, 240, 0.25)" stroke-width="1.2"/>
+                            <circle cx="180" cy="180" r="102" fill="none" stroke="rgba(226, 232, 240, 0.25)" stroke-width="1.2"/>
+                            <circle cx="180" cy="180" r="130" fill="none" stroke="rgba(226, 232, 240, 0.25)" stroke-width="1.2"/>
+                            <circle cx="180" cy="180" r="158" fill="none" stroke="rgba(192, 132, 252, 0.6)" stroke-width="1.8" stroke-dasharray="5 3"/>
+
+                            <!-- Etichete straturi -->
+                            <g font-family="Consolas, monospace" font-size="9.5" fill="#cbd5e1" text-anchor="middle">
+                                <text x="180" y="131">K=2</text>
+                                <text x="180" y="103">L=8</text>
+                                <text x="180" y="75">M=18</text>
+                                <text x="180" y="47">N=18</text>
+                                <text x="180" y="15" fill="#e9d5ff" font-weight="bold">O=7 (valență)</text>
+                            </g>
+
+                            <!-- Electroni pe straturile interioare -->
+                            <g class="spin-cw">
+                                <circle cx="180" cy="134" r="3.2" fill="#94a3b8"/>
+                                <circle cx="180" cy="226" r="3.2" fill="#94a3b8"/>
+
+                                <circle cx="180" cy="106" r="3" fill="#cbd5e1"/>
+                                <circle cx="254" cy="180" r="3" fill="#cbd5e1"/>
+                                <circle cx="180" cy="254" r="3" fill="#cbd5e1"/>
+                                <circle cx="106" cy="180" r="3" fill="#cbd5e1"/>
+                                <circle cx="232" cy="128" r="3" fill="#cbd5e1"/>
+                                <circle cx="232" cy="232" r="3" fill="#cbd5e1"/>
+                                <circle cx="128" cy="232" r="3" fill="#cbd5e1"/>
+                                <circle cx="128" cy="128" r="3" fill="#cbd5e1"/>
+                            </g>
+
+                            <g class="spin-ccw">
+                                <circle cx="180" cy="78" r="2.7" fill="#a855f7"/>
+                                <circle cx="282" cy="180" r="2.7" fill="#a855f7"/>
+                                <circle cx="180" cy="282" r="2.7" fill="#a855f7"/>
+                                <circle cx="78" cy="180" r="2.7" fill="#a855f7"/>
+                                <circle cx="252" cy="108" r="2.7" fill="#a855f7"/>
+                                <circle cx="108" cy="252" r="2.7" fill="#a855f7"/>
+
+                                <circle cx="180" cy="50" r="2.7" fill="#c084fc"/>
+                                <circle cx="310" cy="180" r="2.7" fill="#c084fc"/>
+                                <circle cx="180" cy="310" r="2.7" fill="#c084fc"/>
+                                <circle cx="50" cy="180" r="2.7" fill="#c084fc"/>
+                                <circle cx="272" cy="88" r="2.7" fill="#c084fc"/>
+                                <circle cx="88" cy="272" r="2.7" fill="#c084fc"/>
+                            </g>
+
+                            <!-- Cei 7 electroni de valență pe stratul O -->
+                            <g class="spin-outer">
+                                <circle cx="180" cy="22" r="5" fill="#e879f9" stroke="#ffffff" stroke-width="1.2"/>
+                                <circle cx="303" cy="81" r="5" fill="#e879f9" stroke="#ffffff" stroke-width="1.2"/>
+                                <circle cx="334" cy="215" r="5" fill="#e879f9" stroke="#ffffff" stroke-width="1.2"/>
+                                <circle cx="248" cy="322" r="5" fill="#e879f9" stroke="#ffffff" stroke-width="1.2"/>
+                                <circle cx="112" cy="322" r="5" fill="#e879f9" stroke="#ffffff" stroke-width="1.2"/>
+                                <circle cx="26" cy="215" r="5" fill="#e879f9" stroke="#ffffff" stroke-width="1.2"/>
+                                <circle cx="57" cy="81" r="5" fill="#e879f9" stroke="#ffffff" stroke-width="1.2"/>
+                            </g>
+
+                            <!-- Nucleu -->
+                            <circle cx="180" cy="180" r="26" fill="#2e1a47" stroke="#c084fc" stroke-width="2"/>
+                            <text x="180" y="177" font-family="Consolas, monospace" font-size="10.5" font-weight="bold" fill="#ffffff" text-anchor="middle">53 p⁺</text>
+                            <text x="180" y="191" font-family="Consolas, monospace" font-size="10" fill="#e9d5ff" text-anchor="middle">74 n⁰</text>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             SLIDE 4: 4. RĂSPÂNDIRE ÎN NATURĂ
+             ================================================================= -->
+        <section class="slide future" data-fx="sublimate">
+            <div class="container">
+                <header class="slide-header reveal d-1">
+                    <span class="slide-num">04</span>
+                    <h2 class="slide-title">Răspândire în natură</h2>
+                </header>
+
+                <div class="card reveal d-2" style="padding: 1rem 1.4rem;">
+                    <p>
+                        Din cauza reactivității sale chimice, iodul <strong>nu se găsește în stare liberă</strong> în natură, ci doar sub formă de compuși — în special <strong>ioduri (<span class="mono">I⁻</span>)</strong> și <strong>iodați (<span class="mono">IO₃⁻</span>)</strong>.
+                    </p>
+                </div>
+
+                <div class="grid-4">
+                    <div class="card reveal d-2">
+                        <span class="card-label">Hidrosferă și floră marină</span>
+                        <h3>Oceane, mări și alge</h3>
+                        <p>
+                            Apa mărilor și oceanelor conține urme de ioduri, pe care <strong>algele marine brune</strong> (<em>Laminaria</em>), bureții și peștii marini le acumulează în concentrații ridicate.
+                        </p>
+                    </div>
+
+                    <div class="card reveal d-3">
+                        <span class="card-label">Zăcăminte minerale</span>
+                        <h3>Salpetrul de Chile</h3>
+                        <p>
+                            Principala sursă industrială o constituie zăcămintele de azotat de sodiu din Chile, unde iodul apare ca <strong>iodat de sodiu (<span class="mono">NaIO₃</span>)</strong>.
+                        </p>
+                    </div>
+
+                    <div class="card reveal d-4">
+                        <span class="card-label">Ape subterane</span>
+                        <h3>Ape de sondă și minerale</h3>
+                        <p>
+                            Se întâlnește în apele sondelor petroliere și în izvoarele minerale iodurate (inclusiv în <strong>România</strong>, în zona Subcarpaților: Govora, Bazna, Olănești).
+                        </p>
+                    </div>
+
+                    <div class="card card-accent reveal d-5">
+                        <span class="card-label">Biosferă</span>
+                        <h3>Organismul uman</h3>
+                        <p>
+                            Corpul uman conține circa <strong>15–20 mg</strong> de iod, concentrat în mare parte în <strong>glanda tiroidă</strong>, fiind indispensabil pentru sinteza hormonilor tiroidieni.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             SLIDE 5: 5. COMPUȘI IMPORTANȚI AI IODULUI
+             ================================================================= -->
+        <section class="slide future" data-fx="glide3d">
+            <div class="container">
+                <header class="slide-header reveal d-1">
+                    <span class="slide-num">05</span>
+                    <h2 class="slide-title">Compuși importanți ai iodului</h2>
+                </header>
+
+                <div class="compounds-grid">
+                    <div class="card comp-card reveal d-2">
+                        <span class="formula-tag">HI</span>
+                        <h3>Acidul iodhidric</h3>
+                        <p>
+                            Gaz incolor, foarte solubil în apă; soluția sa apoasă este un <strong>acid foarte tare</strong> (mai tare decât HCl și HBr) și un puternic agent reducător.
+                        </p>
+                    </div>
+
+                    <div class="card comp-card reveal d-3">
+                        <span class="formula-tag">KI</span>
+                        <h3>Iodura de potasiu</h3>
+                        <p>
+                            Sare albă, cristalină, solubilă în apă, utilizată în <strong>medicina nucleară</strong> (pentru protecția glandei tiroide), în fotografie și ca reactiv de laborator.
+                        </p>
+                    </div>
+
+                    <div class="card comp-card reveal d-4">
+                        <span class="formula-tag">NaI</span>
+                        <h3>Iodura de sodiu</h3>
+                        <p>
+                            Compus ionic alb, folosit la <strong>iodarea sării de bucătărie</strong> pentru prevenirea gușei endemice și a tulburărilor cauzate de deficitul de iod.
+                        </p>
+                    </div>
+
+                    <div class="card comp-card wide reveal d-5">
+                        <span class="formula-tag">AgI</span>
+                        <h3>Iodura de argint</h3>
+                        <p>
+                            Precipitat galben insolubil în apă, <strong>fotosensibil</strong> — utilizat în emulsiile filmelor fotografice clasice, dar și în meteorologie pentru <strong>însămânțarea norilor</strong> (provocarea artificială a ploilor).
+                        </p>
+                    </div>
+
+                    <div class="card comp-card wide card-accent reveal d-6">
+                        <span class="formula-tag">I₂O₅</span>
+                        <h3>Pentoxidul de diiod</h3>
+                        <p>
+                            Solid cristalin alb, cel mai stabil oxid al iodului. Este un <strong>agent oxidant puternic</strong>, întrebuințat în chimia analitică pentru detectarea și dozarea monoxidului de carbon (<span class="mono">CO</span>).
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             SLIDE 6: 6. PROPRIETĂȚI FIZICE
+             ================================================================= -->
+        <section class="slide future" data-fx="iris">
+            <div class="container">
+                <header class="slide-header reveal d-1">
+                    <span class="slide-num">06</span>
+                    <h2 class="slide-title">Proprietăți fizice</h2>
+                </header>
+
+                <div class="grid-12">
+                    <div class="card reveal d-2">
+                        <ul class="clean-list">
+                            <li>
+                                <strong>Stare de agregare:</strong> Substanță <strong>solidă cristalină</strong> la temperatura camerei (cristale rombice), fiind singurul halogen solid în condiții normale.
+                            </li>
+                            <li>
+                                <strong>Culoare și aspect:</strong> Cristale de culoare <strong>cenușiu-negricioasă</strong>, cu un <strong>luciu metalic</strong> pronunțat (deși este nemetal).
+                            </li>
+                            <li>
+                                <strong>Miros:</strong> Înțepător, iritant, caracteristic halogenilor (asemănător clorului, dar mai puțin sufocant).
+                            </li>
+                            <li>
+                                <strong>Solubilitate:</strong> <strong>Greu solubil în apă</strong> (căreia îi conferă o nuanță galben-brună), dar <strong>foarte solubil</strong> în alcool etilic (formând <em>tinctura de iod</em>) sau în soluție apoasă de iodură de potasiu (<em>soluția Lugol</em>).
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="card card-accent reveal d-3" style="display: flex; flex-direction: column; justify-content: space-between; text-align: center;">
+                        <div>
+                            <span class="card-label">Proprietate caracteristică</span>
+                            <h3>Sublimarea iodului</h3>
+                        </div>
+
+                        <svg viewBox="0 0 220 155" style="width: 100%; max-width: 210px; margin: 0.25rem auto;">
+                            <defs>
+                                <radialGradient id="subVapor" cx="50%" cy="50%" r="50%">
+                                    <stop offset="0%" stop-color="#c084fc" stop-opacity="0.85"/>
+                                    <stop offset="100%" stop-color="#7e22ce" stop-opacity="0"/>
+                                </radialGradient>
+                            </defs>
+                            <!-- Vapori violeți care se ridică -->
+                            <circle cx="110" cy="95" r="24" fill="url(#subVapor)" class="vapor-cloud" style="animation-delay: 0s;"/>
+                            <circle cx="95" cy="102" r="19" fill="url(#subVapor)" class="vapor-cloud" style="animation-delay: 1.1s;"/>
+                            <circle cx="125" cy="100" r="21" fill="url(#subVapor)" class="vapor-cloud" style="animation-delay: 2.2s;"/>
+
+                            <!-- Pahar Berzelius -->
+                            <path d="M62 22 L69 125 Q70 133 78 133 L142 133 Q150 133 151 125 L158 22" fill="rgba(255,255,255,0.03)" stroke="rgba(226,232,240,0.55)" stroke-width="2.2" stroke-linecap="round"/>
+                            <path d="M56 22 L164 22" stroke="rgba(226,232,240,0.65)" stroke-width="2.6" stroke-linecap="round"/>
+
+                            <!-- Cristale pe fundul paharului -->
+                            <polygon points="82,130 93,120 103,130" fill="#334155" stroke="#94a3b8" stroke-width="0.9"/>
+                            <polygon points="99,130 111,118 122,130" fill="#1e293b" stroke="#cbd5e1" stroke-width="0.9"/>
+                            <polygon points="116,130 128,121 138,130" fill="#334155" stroke="#94a3b8" stroke-width="0.9"/>
+
+                            <!-- Sursă de căldură -->
+                            <path d="M110 138 Q116 146 110 152 Q104 146 110 138 Z" fill="#f59e0b"/>
+                        </svg>
+
+                        <p style="font-size: clamp(0.84rem, 1.05vw, 0.96rem);">
+                            La încălzire ușoară trece <strong>direct din stare solidă în vapori violet intens</strong>, fără a se topi, iar prin răcire desublimează înapoi în cristale.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             SLIDE 7: 7. UTILIZĂRI
+             ================================================================= -->
+        <section class="slide future" data-fx="sublimate">
+            <div class="container">
+                <header class="slide-header reveal d-1">
+                    <span class="slide-num">07</span>
+                    <h2 class="slide-title">Utilizările iodului</h2>
+                </header>
+
+                <div class="grid-2">
+                    <div class="card reveal d-2">
+                        <span class="card-label">Sănătate</span>
+                        <h3>Medicină și farmacie</h3>
+                        <ul class="clean-list">
+                            <li><strong>Dezinfectant extern:</strong> tinctura de iod și povidon-iodul (<em>Betadina</em>) pentru antisepsia rănilor și a tegumentelor.</li>
+                            <li><strong>Radiologie:</strong> compuși organici cu iod folosiți ca <em>substanțe de contrast</em> în investigațiile CT.</li>
+                            <li><strong>Medicină nucleară:</strong> izotopul radioactiv <span class="mono">I-131</span> în diagnosticul și tratamentul afecțiunilor tiroidiene.</li>
+                        </ul>
+                    </div>
+
+                    <div class="card card-accent reveal d-3">
+                        <span class="card-label">Nutriție</span>
+                        <h3>Alimentație și sănătate publică</h3>
+                        <ul class="clean-list">
+                            <li><strong>Sarea iodată:</strong> profilaxia la nivel populațional împotriva gușei endemice și a hipotiroidismului.</li>
+                            <li><strong>Rol biologic esențial:</strong> indispensabil pentru sinteza hormonilor tiroidieni (<strong>tiroxina</strong>) și dezvoltarea normală a creierului.</li>
+                        </ul>
+                    </div>
+
+                    <div class="card reveal d-4">
+                        <span class="card-label">Tehnologie</span>
+                        <h3>Industrie și electronică</h3>
+                        <ul class="clean-list">
+                            <li><strong>Lămpi cu halogen:</strong> ciclul regenerativ al iodului prelungește durata de viață a filamentului de wolfram.</li>
+                            <li><strong>Ecrane LCD:</strong> componentă cheie în fabricarea filtrelor polarizante.</li>
+                            <li><strong>Industria chimică:</strong> catalizator în sinteza acidului acetic și a polimerilor.</li>
+                        </ul>
+                    </div>
+
+                    <div class="card reveal d-5">
+                        <span class="card-label">Laborator</span>
+                        <h3>Chimie analitică</h3>
+                        <ul class="clean-list">
+                            <li><strong>Identificarea amidonului:</strong> în contact cu amidonul, iodul formează un complex de culoare <strong>albastru-violet intens</strong>, reacție folosită ca indicator sensibil în titrări (iodometrie).</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================
+             SLIDE 8: 8. BIBLIOGRAFIE (CU LINKURI ACTIVE ȘI REALE)
+             ================================================================= -->
+        <section class="slide future" data-fx="glide3d">
+            <div class="container">
+                <header class="slide-header reveal d-1">
+                    <span class="slide-num">08</span>
+                    <h2 class="slide-title">Bibliografie</h2>
+                </header>
+
+                <ul class="bib-list">
+                    <li class="bib-item reveal d-2">
+                        <span class="bib-index">1</span>
+                        <div class="bib-content">
+                            <span class="bib-title">Encyclopædia Britannica — Iodine (chemical element)</span>
+                            <a class="bib-link" href="https://www.britannica.com/science/iodine" target="_blank" rel="noopener noreferrer">
+                                https://www.britannica.com/science/iodine ↗
+                            </a>
+                        </div>
+                    </li>
+
+                    <li class="bib-item reveal d-3">
+                        <span class="bib-index">2</span>
+                        <div class="bib-content">
+                            <span class="bib-title">Royal Society of Chemistry (RSC) — Periodic Table: Iodine</span>
+                            <a class="bib-link" href="https://periodic-table.rsc.org/element/53/iodine" target="_blank" rel="noopener noreferrer">
+                                https://periodic-table.rsc.org/element/53/iodine ↗
+                            </a>
+                        </div>
+                    </li>
+
+                    <li class="bib-item reveal d-4">
+                        <span class="bib-index">3</span>
+                        <div class="bib-content">
+                            <span class="bib-title">Wikipedia (Română) — Iod</span>
+                            <a class="bib-link" href="https://ro.wikipedia.org/wiki/Iod" target="_blank" rel="noopener noreferrer">
+                                https://ro.wikipedia.org/wiki/Iod ↗
+                            </a>
+                        </div>
+                    </li>
+
+                    <li class="bib-item reveal d-5">
+                        <span class="bib-index">4</span>
+                        <div class="bib-content">
+                            <span class="bib-title">National Institutes of Health (NIH) — Iodine Fact Sheet</span>
+                            <a class="bib-link" href="https://ods.od.nih.gov/factsheets/Iodine-Consumer/" target="_blank" rel="noopener noreferrer">
+                                https://ods.od.nih.gov/factsheets/Iodine-Consumer/ ↗
+                            </a>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Controale minimaliste în colțul din dreapta jos -->
+    <nav class="corner-controls" aria-label="Navigare slide-uri">
+        <button class="ctrl-btn" id="prevBtn" aria-label="Slide anterior">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+        </button>
+
+        <span class="ctrl-counter" id="counter">1 / 9</span>
+
+        <button class="ctrl-btn" id="nextBtn" aria-label="Slide următor">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+        </button>
+
+        <span class="ctrl-sep"></span>
+
+        <button class="ctrl-btn" id="fsBtn" aria-label="Ecran complet">
+            <svg id="fsEnterIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 3 21 3 21 9"></polyline>
+                <polyline points="9 21 3 21 3 15"></polyline>
+                <line x1="21" y1="3" x2="14" y2="10"></line>
+                <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <svg id="fsExitIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+                <polyline points="4 14 10 14 10 20"></polyline>
+                <polyline points="20 10 14 10 14 4"></polyline>
+                <line x1="14" y1="10" x2="21" y2="3"></line>
+                <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+        </button>
+    </nav>
+
+    <script>
+        (function () {
+            const slides = Array.from(document.querySelectorAll('.slide'));
+            const prevBtn = document.getElementById('prevBtn');
+            const nextBtn = document.getElementById('nextBtn');
+            const fsBtn = document.getElementById('fsBtn');
+            const fsEnterIcon = document.getElementById('fsEnterIcon');
+            const fsExitIcon = document.getElementById('fsExitIcon');
+            const counter = document.getElementById('counter');
+
+            let currentIndex = 0;
+            const total = slides.length;
+
+            function renderSlides() {
+                slides.forEach((slide, idx) => {
+                    slide.classList.remove('active', 'past', 'future');
+                    if (idx === currentIndex) {
+                        slide.classList.add('active');
+                    } else if (idx < currentIndex) {
+                        slide.classList.add('past');
+                    } else {
+                        slide.classList.add('future');
+                    }
+                });
+
+                counter.textContent = `${currentIndex + 1} / ${total}`;
+                prevBtn.disabled = currentIndex === 0;
+                nextBtn.disabled = currentIndex === total - 1;
+            }
+
+            function goNext() {
+                if (currentIndex < total - 1) {
+                    currentIndex++;
+                    renderSlides();
+                }
+            }
+
+            function goPrev() {
+                if (currentIndex > 0) {
+                    currentIndex--;
+                    renderSlides();
+                }
+            }
+
+            prevBtn.addEventListener('click', goPrev);
+            nextBtn.addEventListener('click', goNext);
+
+            document.addEventListener('keydown', (e) => {
+                if (e.target.tagName === 'A') return;
+                if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+                    e.preventDefault();
+                    goNext();
+                } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+                    e.preventDefault();
+                    goPrev();
+                } else if (e.key === 'Home') {
+                    currentIndex = 0;
+                    renderSlides();
+                } else if (e.key === 'End') {
+                    currentIndex = total - 1;
+                    renderSlides();
+                }
+            });
+
+            function toggleFullscreen() {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                } else if (document.exitFullscreen) {
+                    document.exitFullscreen().catch(() => {});
+                }
+            }
+
+            fsBtn.addEventListener('click', toggleFullscreen);
+
+            document.addEventListener('fullscreenchange', () => {
+                const isFs = Boolean(document.fullscreenElement);
+                fsEnterIcon.style.display = isFs ? 'none' : 'block';
+                fsExitIcon.style.display = isFs ? 'block' : 'none';
+            });
+
+            renderSlides();
+        })();
+    </script>
+</body>
+</html>
